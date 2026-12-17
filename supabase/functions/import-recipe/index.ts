@@ -90,10 +90,47 @@ async function importJow(u: URL): Promise<Response> {
   });
 }
 
+// Recherche par titre dans Jow. Leur moteur fait un OU sur les mots : on re-classe par mots trouvés dans le titre.
+const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+async function searchJow(query: string): Promise<Response> {
+  const q = query.trim().slice(0, 100);
+  if (q.length < 2) return json({ error: 'Tape au moins 2 lettres' }, 400);
+  const p = new URLSearchParams({ start: '0', availabilityZoneId: 'FR', query: q, limit: '40' });
+  const r = await fetch(`https://api.jow.fr/public/recipe/quicksearch?${p}`, {
+    method: 'POST',
+    body: '{}',
+    headers: { 'User-Agent': BROWSER_UA, 'Accept': 'application/json', 'Content-Type': 'application/json', 'Accept-Language': 'fr', 'x-jow-withmeta': '1' },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!r.ok) return json({ error: `Jow a répondu ${r.status}` }, 502);
+  const body = await r.json();
+  // deno-lint-ignore no-explicit-any
+  const list: any[] = body?.data?.content || body?.content || (Array.isArray(body?.data) ? body.data : []);
+  const words = fold(q).split(/[^a-z0-9]+/).filter((w) => w.length > 1);
+  const results = list
+    .map((x, i) => {
+      const t = fold(String(x.title || ''));
+      return {
+        id: String(x._id || x.id || ''),
+        title: String(x.title || ''),
+        minutes: (x.preparationTime || 0) + (x.cookingTime || 0) || null,
+        n: (x.constituents || []).length || null,
+        score: words.filter((w) => t.includes(w)).length * 100 - i,
+      };
+    })
+    .filter((x) => /^[0-9a-f]{24}$/i.test(x.id) && x.title)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 15)
+    .map(({ score: _s, ...x }) => x);
+  return json({ results });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
-    const { url } = await req.json();
+    const payload = await req.json();
+    if (typeof payload?.jowSearch === 'string') return await searchJow(payload.jowSearch);
+    const { url } = payload;
     const u = new URL(url);
     const host = u.hostname;
     if (!['http:', 'https:'].includes(u.protocol) || !host.includes('.') || /^(localhost|\d+(\.\d+){3}|\[)/.test(host) || host.endsWith('.internal') || host.endsWith('.local')) {

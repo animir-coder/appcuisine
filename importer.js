@@ -41,16 +41,27 @@ function servings(y) {
   return n > 0 && n < 50 ? n : 4;
 }
 
-export async function importFromUrl(url) {
-  if (!/^https?:\/\/\S+\.\S+/.test(url.trim())) throw new Error('Lien invalide');
+async function relay(body) {
   const sb = Y.client();
   if (!sb || !Y.status.user) throw new Error('Connecte-toi d’abord (Réglages > Partage du foyer)');
   if (!navigator.onLine) throw new Error('Pas de réseau');
-  const { data, error } = await sb.functions.invoke('import-recipe', { body: { url: url.trim() } });
+  const { data, error } = await sb.functions.invoke('import-recipe', { body });
   if (error) {
     let msg = ''; try { msg = (await error.context.json()).error; } catch {}
-    throw new Error(msg || 'Import impossible (relais indisponible)');
+    throw new Error(msg || 'Relais indisponible');
   }
+  return data;
+}
+
+// Recherche par titre dans Jow : [{ id, title, minutes, n }]
+export async function searchJow(query) {
+  return (await relay({ jowSearch: query })).results || [];
+}
+export const jowUrl = id => `https://api.jow.fr/public/recipe/${id}`;
+
+export async function importFromUrl(url) {
+  if (!/^https?:\/\/\S+\.\S+/.test(url.trim())) throw new Error('Lien invalide');
+  const data = await relay({ url: url.trim() });
   const ingredients = (data.recipeIngredient || []).map(parseFr).filter(i => i.name);
   if (!data.name || !ingredients.length) throw new Error('Recette illisible sur cette page');
   return { title: clean(data.name), servings: servings(data.recipeYield), ingredients, steps: steps(data.recipeInstructions), source: url.trim() };

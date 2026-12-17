@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import * as Y from './sync.js';
 import { CATALOG, CATEGORIES, parseIngredient } from './catalog.js';
-import { importFromUrl } from './importer.js';
+import { importFromUrl, searchJow, jowUrl } from './importer.js';
 import { AISLES, FRESH_DAYS, LOCS, LEVELS, LEVEL_LABEL, UNITS, guessAisle, DEMO, DEMO_STOCK, DEMO_RECURRENTS } from './data.js';
 
 const $ = s => document.querySelector(s);
@@ -16,6 +16,7 @@ let stockFilter = 'tous';
 let openStock = null;       // ligne de stock dépliée
 let recipeQuery = '';
 let catQuery = '', catCat = '', catOpen = null, importing = false;
+let jow = { q: '', loading: false, results: null };
 
 // ---------- taille du foyer et portions ----------
 const HH_SIZE = 'cuisine.foyer';
@@ -426,10 +427,16 @@ function vCatalog(st) {
   return `
     <form id="f-url" class="import">
       <b>Recette trouvée sur Internet ?</b>
-      <small>Colle son lien (Marmiton, 750g, CuisineAZ…) ou partage-la vers l’app.</small>
+      <small>Colle son lien (Jow, Marmiton, 750g, CuisineAZ…) ou partage-la vers l’app.</small>
       <div class="addbar"><input name="n" type="url" inputmode="url" placeholder="https://…" autocomplete="off"><button class="btn primary" ${importing ? 'disabled' : ''}>${importing ? '…' : 'Importer'}</button></div>
     </form>
     <input class="search" type="search" placeholder="Chercher : poulet, courgette, gratin…" value="${esc(catQuery)}" data-input="cq">
+    ${catQuery.trim() ? `<button class="btn wide primary" data-a="jow-search" ${jow.loading ? 'disabled' : ''}>${jow.loading ? 'Recherche sur Jow…' : `Chercher « ${esc(catQuery.trim())} » sur Jow`}</button>` : ''}
+    ${jow.results && !jow.loading ? `<ul class="list">${jow.results.map(r => {
+      const added = have.has(key(r.title));
+      return `<li class="row"><span class="grow"><b>${esc(r.title)}</b><small>Jow${r.minutes ? ` · ${r.minutes} min` : ''}${r.n ? ` · ${r.n} ingr.` : ''}</small></span>
+        <button class="btn ${added ? '' : 'primary'}" data-a="jow-add" data-id="${esc(r.id)}" ${added || importing ? 'disabled' : ''}>${added ? '✓' : '+'}</button></li>`;
+    }).join('') || `<li class="hint">Rien trouvé sur Jow pour « ${esc(jow.q)} ».</li>`}</ul>` : ''}
     ${catQuery.trim() ? `<a class="btn wide" href="https://www.marmiton.org/recettes/recherche.aspx?aqt=${encodeURIComponent(catQuery.trim())}" target="_blank" rel="noopener">Chercher « ${esc(catQuery.trim())} » sur Marmiton ↗</a>` : ''}
     <div class="catchips">${['', ...CATEGORIES].map(c => `<button class="chip ${catCat === c ? 'on' : ''}" data-a="cat-filter" data-c="${esc(c)}">${c || 'Toutes'}</button>`).join('')}</div>
     <ul class="list">${list.map(c => {
@@ -461,6 +468,14 @@ const actions = {
   'people': ({ id, d }) => S.update(st => { const r = st.recipes.find(x => x.id === id); r.people = Math.max(1, Math.min(20, people(r) + +d)); }),
   'hh-size': ({ d }) => { setHhSize(Math.max(1, Math.min(12, hhSize() + +d))); render(); },
   'cat-filter': ({ c }) => { catCat = c; render(); },
+  'jow-search': async () => {
+    const q = catQuery.trim(); if (!q) return;
+    jow = { q, loading: true, results: null }; render();
+    try { jow = { q, loading: false, results: await searchJow(q) }; }
+    catch (e) { jow = { q, loading: false, results: null }; toast(e.message || 'Recherche Jow impossible'); }
+    render();
+  },
+  'jow-add': ({ id }) => doImport(jowUrl(id)),
   'cat-open': ({ i }) => { catOpen = catOpen === +i ? null : +i; render(); },
   'cat-add': ({ i }) => {
     const c = CATALOG[+i];
@@ -545,7 +560,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const inp = e.target.dataset.input;
   if (inp === 'rq' || inp === 'cq') {
-    if (inp === 'rq') recipeQuery = e.target.value; else catQuery = e.target.value;
+    if (inp === 'rq') recipeQuery = e.target.value; else { catQuery = e.target.value; if (jow.results && catQuery.trim() !== jow.q) jow = { q: '', loading: false, results: null }; }
     const pos = e.target.selectionStart; render();
     const i = $(`[data-input=${inp}]`); i.focus(); i.setSelectionRange(pos, pos);
   }
