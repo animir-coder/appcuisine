@@ -14,7 +14,7 @@ let route = { name: 'recettes', id: null };
 let review = null;          // candidats de l'écran de vérification
 let stockFilter = 'tous';
 let openStock = null;       // ligne de stock dépliée
-let recipeQuery = '', favOnly = false;
+let recipeQuery = '', recipeFilter = ''; // '' | 'fav' | id d'appareil
 let catQuery = '', catCat = '', catOpen = null, importing = false;
 let jow = { q: '', loading: false, results: null };
 
@@ -146,28 +146,35 @@ function empty(msg, action = '') { return `<div class="empty"><p>${msg}</p>${act
 const dot = s => `<span class="dot ${s}" title="${{ ok: 'En stock', low: 'Presque fini', absent: 'Manquant' }[s]}"></span>`;
 
 // Recettes ------------------------------------------------------------
+const TOOLS = [{ id: 'thermomix', label: 'Thermomix' }, { id: 'airfryer', label: 'Airfryer' }];
+const hasTool = (r, t) => (r.tools || []).includes(t);
+const toolNames = r => TOOLS.filter(t => hasTool(r, t.id)).map(t => t.label);
 const favBtn = r => `<button class="ico fav ${r.fav ? 'on' : ''}" data-a="toggle-fav" data-id="${r.id}" aria-label="${r.fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}" aria-pressed="${!!r.fav}">${r.fav ? '★' : '☆'}</button>`;
 function vRecipes(st) {
   if (!st.recipes.length) return empty('Aucune recette pour l’instant.', `<a class="btn primary" href="#catalogue">Choisir dans le catalogue</a><button class="btn" data-a="new-recipe">+ Saisir une recette</button>`);
   const q = key(recipeQuery);
   const nFav = st.recipes.filter(r => r.fav).length;
-  if (!nFav) favOnly = false;
-  const list = st.recipes.filter(r => (!favOnly || r.fav) && (!q || key(r.title).includes(q)))
+  // un appareil n'apparaît dans les filtres que si une recette en est étiquetée
+  const tools = TOOLS.map(t => ({ ...t, n: st.recipes.filter(r => hasTool(r, t.id)).length })).filter(t => t.n);
+  if (recipeFilter && !(recipeFilter === 'fav' ? nFav : tools.some(t => t.id === recipeFilter))) recipeFilter = '';
+  const keep = r => !recipeFilter || (recipeFilter === 'fav' ? r.fav : hasTool(r, recipeFilter));
+  const list = st.recipes.filter(r => keep(r) && (!q || key(r.title).includes(q)))
     .sort((a, b) => (b.selected - a.selected) || (!!b.fav - !!a.fav) || a.title.localeCompare(b.title));
   const nSel = st.recipes.filter(r => r.selected).length;
   return `
     <a class="btn wide" href="#catalogue">📚 Catalogue et recherche en ligne</a>
     ${st.recipes.length > 6 ? `<input class="search" type="search" placeholder="Chercher une recette" value="${esc(recipeQuery)}" data-input="rq">` : ''}
-    <div class="seg">
-      <button class="${favOnly ? '' : 'on'}" data-a="fav-filter" data-f="">Toutes <small>${st.recipes.length}</small></button>
-      <button class="${favOnly ? 'on' : ''}" data-a="fav-filter" data-f="1">★ Favoris <small>${nFav}</small></button>
+    <div class="seg wrap">
+      <button class="${recipeFilter ? '' : 'on'}" data-a="recipe-filter" data-f="">Toutes <small>${st.recipes.length}</small></button>
+      <button class="${recipeFilter === 'fav' ? 'on' : ''}" data-a="recipe-filter" data-f="fav">★ Favoris <small>${nFav}</small></button>
+      ${tools.map(t => `<button class="${recipeFilter === t.id ? 'on' : ''}" data-a="recipe-filter" data-f="${t.id}">${t.label} <small>${t.n}</small></button>`).join('')}
     </div>
-    ${favOnly && !list.length ? '<p class="hint">Aucun favori ne correspond.</p>' : ''}
+    ${recipeFilter && !list.length ? '<p class="hint">Aucune recette ne correspond.</p>' : ''}
     <ul class="list">${list.map(r => {
       const miss = missingFor(st, r).length;
       return `<li class="row ${r.selected ? 'sel' : ''}">
         <button class="check ${r.selected ? 'on' : ''}" data-a="toggle-sel" data-id="${r.id}" aria-label="Sélectionner"></button>
-        <a class="grow" href="#recette/${r.id}"><b>${esc(r.title)}</b><small>${r.ingredients.length} ingr. · ${miss ? `manque ${miss}` : 'tout en stock'}</small></a>
+        <a class="grow" href="#recette/${r.id}"><b>${esc(r.title)}</b><small>${[`${r.ingredients.length} ingr.`, miss ? `manque ${miss}` : 'tout en stock', ...toolNames(r)].join(' · ')}</small></a>
         ${favBtn(r)}
       </li>`;
     }).join('')}</ul>
@@ -188,6 +195,7 @@ function vRecipe(st) {
       <b>${people(r)}</b>
       <button class="ico" data-a="people" data-id="${r.id}" data-d="1" aria-label="Plus">+</button>
       <span>personne${people(r) > 1 ? 's' : ''}</span>${r.cooked ? `<small>cuisinée ${r.cooked}×</small>` : ''}</div>
+    <div class="tools"><span>Appareil</span>${TOOLS.map(t => `<button class="pill ${hasTool(r, t.id) ? 'on' : ''}" data-a="toggle-tool" data-id="${r.id}" data-t="${t.id}" aria-pressed="${hasTool(r, t.id)}">${hasTool(r, t.id) ? '✓ ' : ''}${t.label}</button>`).join('')}</div>
     <div class="actions">
       <button class="btn ${r.selected ? '' : 'primary'}" data-a="toggle-sel" data-id="${r.id}">${r.selected ? '✓ Sélectionnée' : 'Sélectionner'}</button>
       <button class="btn primary" data-a="cook" data-id="${r.id}">J’ai cuisiné</button>
@@ -496,7 +504,12 @@ const actions = {
     let on; S.update(st => { const r = st.recipes.find(x => x.id === id); r.fav = !r.fav; on = r.fav; });
     toast(on ? 'Ajoutée aux favoris' : 'Retirée des favoris');
   },
-  'fav-filter': ({ f }) => { favOnly = !!f; render(); },
+  'recipe-filter': ({ f }) => { recipeFilter = f || ''; render(); },
+  'toggle-tool': ({ id, t }) => S.update(st => {
+    const r = st.recipes.find(x => x.id === id);
+    const set = new Set(r.tools || []); set.has(t) ? set.delete(t) : set.add(t);
+    r.tools = TOOLS.map(x => x.id).filter(x => set.has(x));
+  }),
   'toggle-sel': ({ id }) => S.update(st => { const r = st.recipes.find(x => x.id === id); r.selected = !r.selected; }),
   'build-review': () => { review = null; go('revue'); },
   'del-recipe': ({ id }) => { const snap = S.snapshot(); S.update(st => { st.recipes = st.recipes.filter(x => x.id !== id); }); go('recettes'); toast('Recette supprimée', () => S.restore(snap)); },
