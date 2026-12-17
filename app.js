@@ -14,7 +14,7 @@ let route = { name: 'recettes', id: null };
 let review = null;          // candidats de l'écran de vérification
 let stockFilter = 'tous';
 let openStock = null;       // ligne de stock dépliée
-let recipeQuery = '';
+let recipeQuery = '', favOnly = false;
 let catQuery = '', catCat = '', catOpen = null, importing = false;
 let jow = { q: '', loading: false, results: null };
 
@@ -146,19 +146,29 @@ function empty(msg, action = '') { return `<div class="empty"><p>${msg}</p>${act
 const dot = s => `<span class="dot ${s}" title="${{ ok: 'En stock', low: 'Presque fini', absent: 'Manquant' }[s]}"></span>`;
 
 // Recettes ------------------------------------------------------------
+const favBtn = r => `<button class="ico fav ${r.fav ? 'on' : ''}" data-a="toggle-fav" data-id="${r.id}" aria-label="${r.fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}" aria-pressed="${!!r.fav}">${r.fav ? '★' : '☆'}</button>`;
 function vRecipes(st) {
   if (!st.recipes.length) return empty('Aucune recette pour l’instant.', `<a class="btn primary" href="#catalogue">Choisir dans le catalogue</a><button class="btn" data-a="new-recipe">+ Saisir une recette</button>`);
   const q = key(recipeQuery);
-  const list = st.recipes.filter(r => !q || key(r.title).includes(q)).sort((a, b) => (b.selected - a.selected) || a.title.localeCompare(b.title));
+  const nFav = st.recipes.filter(r => r.fav).length;
+  if (!nFav) favOnly = false;
+  const list = st.recipes.filter(r => (!favOnly || r.fav) && (!q || key(r.title).includes(q)))
+    .sort((a, b) => (b.selected - a.selected) || (!!b.fav - !!a.fav) || a.title.localeCompare(b.title));
   const nSel = st.recipes.filter(r => r.selected).length;
   return `
     <a class="btn wide" href="#catalogue">📚 Catalogue et recherche en ligne</a>
     ${st.recipes.length > 6 ? `<input class="search" type="search" placeholder="Chercher une recette" value="${esc(recipeQuery)}" data-input="rq">` : ''}
+    <div class="seg">
+      <button class="${favOnly ? '' : 'on'}" data-a="fav-filter" data-f="">Toutes <small>${st.recipes.length}</small></button>
+      <button class="${favOnly ? 'on' : ''}" data-a="fav-filter" data-f="1">★ Favoris <small>${nFav}</small></button>
+    </div>
+    ${favOnly && !list.length ? '<p class="hint">Aucun favori ne correspond.</p>' : ''}
     <ul class="list">${list.map(r => {
       const miss = missingFor(st, r).length;
       return `<li class="row ${r.selected ? 'sel' : ''}">
         <button class="check ${r.selected ? 'on' : ''}" data-a="toggle-sel" data-id="${r.id}" aria-label="Sélectionner"></button>
         <a class="grow" href="#recette/${r.id}"><b>${esc(r.title)}</b><small>${r.ingredients.length} ingr. · ${miss ? `manque ${miss}` : 'tout en stock'}</small></a>
+        ${favBtn(r)}
       </li>`;
     }).join('')}</ul>
     <div class="sticky">
@@ -172,7 +182,7 @@ function vRecipe(st) {
   if (!r) return empty('Recette introuvable.');
   const miss = missingFor(st, r);
   return `
-    <h2>${esc(r.title)}</h2>
+    <div class="titlebar"><h2>${esc(r.title)}</h2>${favBtn(r)}</div>
     <div class="portions"><span>Pour</span>
       <button class="ico" data-a="people" data-id="${r.id}" data-d="-1" aria-label="Moins">−</button>
       <b>${people(r)}</b>
@@ -482,6 +492,11 @@ const actions = {
     S.update(st => addRecipe(st, { title: c.t, servings: c.p, ingredients: c.i.split(';').map(parseIngredient), steps: c.s.split('|') }));
     toast(`« ${c.t} » ajoutée à tes recettes`);
   },
+  'toggle-fav': ({ id }) => {
+    let on; S.update(st => { const r = st.recipes.find(x => x.id === id); r.fav = !r.fav; on = r.fav; });
+    toast(on ? 'Ajoutée aux favoris' : 'Retirée des favoris');
+  },
+  'fav-filter': ({ f }) => { favOnly = !!f; render(); },
   'toggle-sel': ({ id }) => S.update(st => { const r = st.recipes.find(x => x.id === id); r.selected = !r.selected; }),
   'build-review': () => { review = null; go('revue'); },
   'del-recipe': ({ id }) => { const snap = S.snapshot(); S.update(st => { st.recipes = st.recipes.filter(x => x.id !== id); }); go('recettes'); toast('Recette supprimée', () => S.restore(snap)); },

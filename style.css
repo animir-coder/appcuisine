@@ -34,6 +34,9 @@ nav i:empty { display: none; }
 .btn:disabled { opacity: .5; }
 .ico { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; font-size: 22px; color: var(--muted); border-radius: 50%; cursor: pointer; }
 .ico.on { color: var(--pri); font-weight: 700; }
+.ico.fav { flex: none; font-size: 26px; }
+.ico.fav.on { color: #e6a700; }
+.titlebar { display: flex; align-items: center; gap: 8px; } .titlebar h2 { flex: 1; min-width: 0; }
 #back { font-size: 32px; color: var(--ink); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; } .actions.end { margin-top: 28px; }
 .sticky { position: fixed; left: 0; right: 0; bottom: calc(62px + env(safe-area-inset-bottom)); padding: 10px 16px; background: linear-gradient(transparent, var(--bg) 30%); max-width: 640px; margin: 0 auto; z-index: 4; }
