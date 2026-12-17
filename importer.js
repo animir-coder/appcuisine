@@ -6,7 +6,7 @@ const UNITS = [
   [/^(kg|kilos?|kilogrammes?)/i, 'kg'], [/^(g|gr|grammes?)/i, 'g'], [/^(cl|centilitres?)/i, 'cl'], [/^(ml|millilitres?)/i, 'ml'], [/^(l|litres?)/i, 'l'],
   [/^(c\.?\s?à\.?\s?s\.?|cuill[eè]res?\s+à\s+soupe|càs|cas|cs)/i, 'c. à s.'], [/^(c\.?\s?à\.?\s?c\.?|cuill[eè]res?\s+à\s+caf[ée]|càc|cac|cc)/i, 'c. à c.'],
   [/^pinc[ée]es?/i, 'pincée'], [/^sachets?/i, 'sachet'], [/^bo[iî]tes?/i, 'boîte'], [/^tranches?/i, 'tranche'], [/^gousses?/i, 'gousse'],
-  [/^bottes?/i, 'botte'], [/^verres?/i, 'verre'], [/^brins?/i, 'brin'], [/^feuilles?/i, 'feuille'], [/^pots?/i, 'pot'], [/^briques?/i, 'brique'],
+  [/^bottes?/i, 'botte'], [/^verres?/i, 'verre'], [/^brins?/i, 'brin'], [/^feuilles?/i, 'feuille'], [/^pots?/i, 'pot'], [/^poign[ée]es?/i, 'poignée'], [/^briques?/i, 'brique'],
 ];
 const ENT = { '&amp;': '&', '&quot;': '"', '&#39;': '’', '&apos;': '’', '&nbsp;': ' ', '&lt;': '<', '&gt;': '>' };
 const clean = s => String(s ?? '').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, e => ENT[e] ?? ' ').replace(/\s+/g, ' ').trim();
